@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LoongPur <loongpur@localhost>
+Date: Mon, 30 Nov 2026 10:08:06 +0800
+Subject: [PATCH] LoongPur: per-world vanilla technical mechanics (piston
+ duping, bedrock breaking, end-portal gravity duping)
+
+
+diff --git a/net/minecraft/world/entity/item/FallingBlockEntity.java b/net/minecraft/world/entity/item/FallingBlockEntity.java
+index 595dee03e3a7d98d703e48fb53d82d7f392a2b3d..2c97da9f9996a26b034afe5801cb1e00fb63a581 100644
+--- a/net/minecraft/world/entity/item/FallingBlockEntity.java
++++ b/net/minecraft/world/entity/item/FallingBlockEntity.java
+@@ -386,8 +386,14 @@ public class FallingBlockEntity extends Entity {
+         ResourceKey<Level> resourceKey = teleportTransition.newLevel().dimension();
+         ResourceKey<Level> resourceKey1 = this.level().dimension();
+         boolean flag = (resourceKey1 == Level.END || resourceKey == Level.END) && resourceKey1 != resourceKey;
++        // LoongPur start - gravity block duping in per-world technical worlds, including custom end worlds
++        boolean loongpurTech = net.minecraft.world.level.block.piston.PistonBaseBlock.loongpur$tech(this.level()) || net.minecraft.world.level.block.piston.PistonBaseBlock.loongpur$tech(teleportTransition.newLevel());
++        if (loongpurTech) {
++            flag = resourceKey1 != resourceKey && (this.level().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END || teleportTransition.newLevel().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END);
++        }
++        // LoongPur end
+         Entity entity = super.teleport(teleportTransition);
+-        this.forceTickAfterTeleportToDuplicate = entity != null && flag && io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowUnsafeEndPortalTeleportation; // Paper
++        this.forceTickAfterTeleportToDuplicate = entity != null && flag && (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowUnsafeEndPortalTeleportation || loongpurTech); // Paper // LoongPur
+         return entity;
+     }
+ }
+diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+index 10484ee85482e86be5e0a09d8202df600a32092e..93ab27e1b4671f9d27b26bee7c30db52dc61dfb7 100644
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -148,12 +148,24 @@ public class PistonBaseBlock extends DirectionalBlock {
+         }
+     }
+ 
++    // LoongPur start - per-world vanilla technical mechanics
++    // Worlds listed in -Dloongpur.vanillaTechWorlds=a,b,c behave as if Paper's unsupported-settings
++    // allow-piston-duplication and allow-permanent-block-break-exploits were on (TNT/rail/carpet duping, bedrock
++    // breaking), and gravity blocks dupe through end portals of custom end worlds. Everything else keeps Paper's fixes.
++    private static final java.util.Set<String> LOONGPUR_TECH_WORLDS = java.util.Arrays.stream(System.getProperty("loongpur.vanillaTechWorlds", "").split(","))
++        .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
++
++    public static boolean loongpur$tech(@Nullable Level level) {
++        return level != null && !LOONGPUR_TECH_WORLDS.isEmpty() && !level.isClientSide && LOONGPUR_TECH_WORLDS.contains(level.getWorld().getName());
++    }
++    // LoongPur end - per-world vanilla technical mechanics
++
+     @Override
+     protected boolean triggerEvent(BlockState state, Level level, BlockPos pos, int id, int param) {
+         Direction direction = state.getValue(FACING);
+         // Paper start - Protect Bedrock and End Portal/Frames from being destroyed; prevent retracting when we're facing the wrong way (we were replaced before retraction could occur)
+         Direction directionQueuedAs = Direction.from3DDataValue(param & 7); // Paper - copied from below
+-        if (!io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits && direction != directionQueuedAs) {
++        if (!(io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits || loongpur$tech(level)) && direction != directionQueuedAs) { // LoongPur - per-world
+             return false;
+         }
+         // Paper end - Protect Bedrock and End Portal/Frames from being destroyed
+@@ -237,7 +249,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+             } else {
+                 // Paper start - Protect Bedrock and End Portal/Frames from being destroyed; fix headless pistons breaking blocks
+                 BlockPos headPos = pos.relative(direction);
+-                if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits || level.getBlockState(headPos) == Blocks.PISTON_HEAD.defaultBlockState().setValue(FACING, direction)) { // double check to make sure we're not a headless piston
++                if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits || loongpur$tech(level) || level.getBlockState(headPos) == Blocks.PISTON_HEAD.defaultBlockState().setValue(FACING, direction)) { // double check to make sure we're not a headless piston
+                     level.removeBlock(headPos, false);
+                 } else {
+                     ((ServerLevel) level).getChunkSource().blockChanged(headPos); // ... fix client desync
+@@ -368,7 +380,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+ 
+             for (int i1 = toPush.size() - 1; i1 >= 0; i1--) {
+                 // Paper start - fix a variety of piston desync dupes
+-                boolean allowDesync = io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication;
++                boolean allowDesync = io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication || loongpur$tech(level); // LoongPur - per-world
+                 BlockPos blockPos2;
+                 BlockPos oldPos = blockPos2 = toPush.get(i1);
+                 BlockState blockState1 = allowDesync ? level.getBlockState(oldPos) : null;
+diff --git a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+index f1ce4cff1c03a0037ade2c8ef989cf327c973a7e..4f22f92bf7f12a28908685afa05454fb1310af4f 100644
+--- a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
++++ b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+@@ -313,7 +313,7 @@ public class PistonMovingBlockEntity extends BlockEntity {
+                 if (level.getBlockState(pos).is(Blocks.MOVING_PISTON)) {
+                     BlockState blockState = Block.updateFromNeighbourShapes(blockEntity.movedState, level, pos);
+                     if (blockState.isAir()) {
+-                        level.setBlock(pos, blockEntity.movedState, io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication ? 340 : (340 | Block.UPDATE_CLIENTS)); // Paper - fix a variety of piston desync dupes; force notify (flag 2), it's possible the set type by the piston block (which doesn't notify) set this block to air
++                        level.setBlock(pos, blockEntity.movedState, (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication || PistonBaseBlock.loongpur$tech(level)) ? 340 : (340 | Block.UPDATE_CLIENTS)); // Paper - fix a variety of piston desync dupes; force notify (flag 2), it's possible the set type by the piston block (which doesn't notify) set this block to air
+                         Block.updateOrDestroy(blockEntity.movedState, blockState, level, pos, 3);
+                     } else {
+                         if (blockState.hasProperty(BlockStateProperties.WATERLOGGED) && blockState.getValue(BlockStateProperties.WATERLOGGED)) {
