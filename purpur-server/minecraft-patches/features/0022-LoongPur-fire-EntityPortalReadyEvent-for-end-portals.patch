@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: LoongPur <loongpur@localhost>
+Date: Mon, 30 Nov 2026 09:24:20 +0800
+Subject: [PATCH] LoongPur: fire EntityPortalReadyEvent for end portals
+
+
+diff --git a/net/minecraft/world/level/block/EndPortalBlock.java b/net/minecraft/world/level/block/EndPortalBlock.java
+index 997831c2b916899da8518c1415233812e6ec16b8..2f1f7061d5a18d5cf44893285545eb101327ae3d 100644
+--- a/net/minecraft/world/level/block/EndPortalBlock.java
++++ b/net/minecraft/world/level/block/EndPortalBlock.java
+@@ -86,10 +86,19 @@ public class EndPortalBlock extends BaseEntityBlock implements Portal {
+     public TeleportTransition getPortalDestination(ServerLevel level, Entity entity, BlockPos pos) {
+         ResourceKey<Level> resourceKey = level.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END ? Level.OVERWORLD : Level.END; // CraftBukkit - SPIGOT-6152: send back to main overworld in custom ends
+         ServerLevel level1 = level.getServer().getLevel(resourceKey);
++        // LoongPur start - EntityPortalReadyEvent for end portals too (Paper only fires it for nether portals), so plugins
++        // can route end portals of custom worlds to their own end before vanilla builds the platform and picks the spawn
++        io.papermc.paper.event.entity.EntityPortalReadyEvent portalReadyEvent = new io.papermc.paper.event.entity.EntityPortalReadyEvent(entity.getBukkitEntity(), level1 == null ? null : level1.getWorld(), org.bukkit.PortalType.ENDER);
++        if (!portalReadyEvent.callEvent()) {
++            entity.portalProcess = null;
++            return null;
++        }
++        level1 = portalReadyEvent.getTargetWorld() == null ? null : ((org.bukkit.craftbukkit.CraftWorld) portalReadyEvent.getTargetWorld()).getHandle();
++        // LoongPur end
+         if (level1 == null) {
+             return null;
+         } else {
+-            boolean flag = resourceKey == Level.END;
++            boolean flag = level1.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END; // LoongPur - target may be a custom end
+             BlockPos blockPos = flag ? ServerLevel.END_SPAWN_POINT : level1.getSharedSpawnPos();
+             Vec3 bottomCenter = blockPos.getBottomCenter();
+             float f;
