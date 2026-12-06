@@ -1,0 +1,49 @@
+--- a/net/minecraft/world/level/levelgen/placement/PlacedFeature.java
++++ b/net/minecraft/world/level/levelgen/placement/PlacedFeature.java
+@@ -37,7 +37,45 @@
+     }
+ 
+     public boolean placeWithBiomeCheck(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos pos) {
+-        return this.placeWithContext(new PlacementContext(level, generator, Optional.of(this)), random, pos);
++        PlacementContext context = new PlacementContext(level, generator, Optional.of(this));
++        boolean placed = this.placeWithContext(context, random, pos);
++        // LoongPur: repeat the original placement pipeline, including count, height, rarity and biome filters.
++        // This changes generation attempts, not ore drops or already generated chunks. Never recurse here.
++        double bonus = this.loongpurOreBonus(level);
++        if (bonus > 0.0 && random.nextDouble() < bonus) {
++            placed |= this.placeWithContext(context, random, pos);
++        }
++        double surface = this.loongpurMineral()
++            ? top.miaomc.loongpur.LoongPurConfig.surfaceOreBonus(level.getLevel().getWorld().getName()) : 0.0;
++        if (surface > 0.0 && random.nextDouble() < surface) {
++            placed |= this.placeWithContext(new top.miaomc.loongpur.ResourceOrePlacement(level, generator, this), random, pos);
++        }
++        return placed;
++    }
++
++    public boolean loongpurMineral() {
++        if (!(this.feature.value().config() instanceof net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration ore)) return false;
++        for (var target : ore.targetStates) {
++            var state = target.state;
++            if (state.is(net.minecraft.tags.BlockTags.REDSTONE_ORES)
++                || state.is(net.minecraft.tags.BlockTags.COAL_ORES)
++                || state.is(net.minecraft.tags.BlockTags.IRON_ORES)
++                || state.is(net.minecraft.tags.BlockTags.COPPER_ORES)
++                || state.is(net.minecraft.tags.BlockTags.GOLD_ORES)
++                || state.is(net.minecraft.tags.BlockTags.LAPIS_ORES)
++                || state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES)
++                || state.is(net.minecraft.tags.BlockTags.EMERALD_ORES)
++                || state.is(net.minecraft.world.level.block.Blocks.NETHER_QUARTZ_ORE)
++                || state.is(net.minecraft.world.level.block.Blocks.ANCIENT_DEBRIS)) return true;
++        }
++        return false;
++    }
++
++    private double loongpurOreBonus(WorldGenLevel level) {
++        if (!this.loongpurMineral()) return 0.0;
++        var ore = (net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration) this.feature.value().config();
++        boolean redstone = ore.targetStates.stream().anyMatch(target -> target.state.is(net.minecraft.tags.BlockTags.REDSTONE_ORES));
++        return top.miaomc.loongpur.LoongPurConfig.oreBonus(level.getLevel().getWorld().getName(), redstone);
+     }
+ 
+     private boolean placeWithContext(PlacementContext context, RandomSource source, BlockPos pos) {

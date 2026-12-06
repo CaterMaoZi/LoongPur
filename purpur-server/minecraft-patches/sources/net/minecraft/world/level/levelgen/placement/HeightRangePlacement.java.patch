@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/level/levelgen/placement/HeightRangePlacement.java
++++ b/net/minecraft/world/level/levelgen/placement/HeightRangePlacement.java
+@@ -34,7 +34,12 @@
+ 
+     @Override
+     public Stream<BlockPos> getPositions(PlacementContext context, RandomSource random, BlockPos pos) {
+-        return Stream.of(pos.atY(this.height.sample(random, context)));
++        int y = this.height.sample(random, context);
++        if (context instanceof top.miaomc.loongpur.ResourceOrePlacement surface) {
++            y = context.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, pos.getX(), pos.getZ()) - 1;
++            if (!surface.allowsSurface(y) || !context.getBlockState(pos.atY(y + 1)).isAir()) return Stream.empty();
++        }
++        return Stream.of(pos.atY(y));
+     }
+ 
+     @Override
