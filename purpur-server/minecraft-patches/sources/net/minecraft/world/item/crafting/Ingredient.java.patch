@@ -8,15 +8,14 @@
  
      public boolean isExact() {
          return this.itemStacks != null;
-@@ -88,6 +_,11 @@
-             return this.itemStacks.contains(stack); // Paper - Improve exact choice recipe ingredients (hashing FTW!)
-         }
-         // CraftBukkit end
-+        // Purpur start - Add predicate to recipe's ExactChoice ingredient
+@@ -83,5 +_,10 @@
+     @Override
+     public boolean test(ItemStack stack) {
++        // LoongPur - Honor Purpur predicates before the exact-component fast path (renamed SF ores).
 +        if (predicate != null) {
 +            return predicate.test(stack.asBukkitCopy());
 +        }
 +        // Purpur end - Add predicate to recipe's ExactChoice ingredient
-         return stack.is(this.values);
-     }
- 
+         // CraftBukkit start
+         if (this.isExact()) {
+             return this.itemStacks.contains(stack); // Paper - Improve exact choice recipe ingredients (hashing FTW!)
