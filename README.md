@@ -1,3 +1,58 @@
+# LoongPur · 天工开物维护版
+
+本仓库 fork 自 [PurpurMC/Purpur](https://github.com/PurpurMC/Purpur)，基于上游 `ver/1.21.6` 的 `a112b6a`。`loongpur/1.21.6` 分支是 MiaoMC「天工开物」服务器使用的服务端，下方保留上游原有说明。分支的维护原则与补丁设计说明见 [LOONGPUR.md](LOONGPUR.md)。
+
+包名与 API 不改名，`Brand-Id` 仍为 `purpurmc:purpur`，插件按 Purpur 识别本服务端。除下文列出的补丁外，行为与上游 Purpur 1.21.6 相同。
+
+## 相对上游的改动
+
+### 修复
+
+- **Purpur 的 `ExactChoice` 谓词对精确原料不生效**：上游把谓词判断放在 Paper 的精确组件匹配之后，而精确匹配会直接返回结果，用 `RecipeChoice.ExactChoice#setPredicate` 设置的谓词永远不会被调用；物品改名等组件变化后，即使谓词认可也匹配不到配方。现在原料设置了谓词时先按谓词判断，未设置谓词的原料仍按原有的精确匹配。天工的资源矿石依靠这一点在铁砧改名后仍能熔炼。无开关。
+
+### 调整
+
+- **按世界保留原版生电机制**：在指定世界中，活塞相关逻辑按 Paper 的 `unsupported-settings.allow-piston-duplication` 与 `allow-permanent-block-break-exploits` 打开时处理，允许活塞复制 TNT、铁轨、地毯和破基岩；重力方块经末地传送门的复制按 `allow-unsafe-end-portal-teleportation` 打开时处理，自定义末地世界同样生效。其他世界保留 Paper 的修复。
+  - 开关：`loongpur.yml` 的 `vanilla-tech.worlds`（精确世界名列表）与 `vanilla-tech.world-prefixes`（世界名前缀，可用于轮换的资源世界），默认均为空。
+  - 早期版本使用启动参数 `-Dloongpur.vanillaTechWorlds=世界1,世界2`。启动时若 `loongpur.yml` 中还没有 `vanilla-tech.worlds`，会把该参数的值导入列表并写回文件；此后以 YAML 中的列表为准（包括显式写成空列表）。
+- **末地传送门触发 `EntityPortalReadyEvent`**：Paper 只在下界传送门触发该事件。现在实体进入末地传送门时也触发（`PortalType.ENDER`），插件可以取消传送或改写目标世界，把自定义世界的末地传送门引到对应的末地；目标为末地类型的世界时使用末地出生平台位置。始终启用，无开关。
+- **资源世界矿物生成增量**：只作用于名称以 `resource-ores.world-prefixes` 开头、且不以 `resource-ores.excluded-prefixes` 开头的世界中新生成的区块（名称符合前缀的资源下界同样适用），只针对原版矿物特性（煤、铁、铜、金、红石、青金石、钻石、绿宝石矿石，下界石英矿石，远古残骸）；泥土、沙砾和装饰性石头特性不受影响。已生成的区块和挖掘掉落不变。
+  - `resource-ores.extra-vein-chance`（默认 `0.12`）：区块生成放置矿物特性时，按此概率把该特性的原放置流程（数量、高度、稀有度、生物群系过滤）再完整执行一次；矿脉形状不变。
+  - `resource-ores.redstone-extra-vein-chance`（默认 `0.20`）：红石矿特性改用此概率，替代而不叠加上一项。
+  - `resource-ores.surface-extra-vein-chance`（默认 `0.08`）：另一次独立的尝试，把矿脉放在该位置的地表高度；只有该高度在矿物的高度范围内、上方是空气时才放置，且仍只替换矿物原本可替换的方块，不会替换草方块。
+  - `resource-ores.height-expansion`（默认 `0.10`）：矿物特性在世界内可达的高度层数增加 10%（向上取整），增量分摊到上下两端，一端被世界边界截断时移到另一端；均匀分布与三角分布高度提供器都适用，超出世界的三角分布尾部保持原样。
+  - `resource-ores.world-prefixes` 默认 `[res_]`，`resource-ores.excluded-prefixes` 默认 `[res_end_]`。
+  - 概率与比例须在 0～1 之间，否则启动时报错并停止。
+- **专属配置文件与命令**：服务端启动时在服务器根目录生成或补全 `loongpur.yml`，只存放本分支实现的选项，修改后需重启生效。启动日志输出署名和资源矿增量；`/loongpur` 显示署名、配置文件名与功能摘要。
+- **品牌名**：服务端 jar 的 `Brand-Name`、`Implementation-Title` 改为 LoongPur，`Implementation-Vendor` 改为 MiaoMC 署名加构建日期；`Brand-Id` 保持 `purpurmc:purpur`，以兼容按 Purpur 识别服务端的插件。
+
+### 已撤回
+
+- 曾尝试在全空气区块（虚空空岛世界）跳过自然生成与随机刻。同一组 A/B 测试中，每刻扫描区块分段的开销大于节省，最低 TPS 由 19.68 降到 13.08，已整体撤回，不作为可选开关保留。
+
+## 验证
+
+本版未附自动化测试。
+
+## 构建
+
+需要 JDK 21：
+
+```bash
+./gradlew applyAllPatches
+./gradlew createMojmapPaperclipJar
+```
+
+服务端 jar 生成在 `purpur-server/build/libs`。LoongPur 新增的 Java 源码位于 `purpur-server/src/main/java/top/miaomc/loongpur`，对 Minecraft 源码的修改位于 `purpur-server/minecraft-patches`（`features/0021`、`features/0022`，以及 `sources/` 下配方原料、启动配置和矿物生成高度与放置的补丁）。
+
+## 许可证
+
+沿用上游：补丁除补丁头另有说明外均为 MIT 许可，见 [LICENSE](LICENSE)；Paper 部分的许可见 [PaperMC/Paper](https://github.com/PaperMC/Paper)。
+
+---
+
+> 以下为上游原 README。
+
 <div align="center">
 
 <a href="https://purpurmc.org">
