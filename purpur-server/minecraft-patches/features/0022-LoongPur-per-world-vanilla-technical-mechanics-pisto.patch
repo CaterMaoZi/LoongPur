@@ -29,19 +29,16 @@ diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/m
 index 10484ee85482e86be5e0a09d8202df600a32092e..93ab27e1b4671f9d27b26bee7c30db52dc61dfb7 100644
 --- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
 +++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
-@@ -148,12 +148,24 @@ public class PistonBaseBlock extends DirectionalBlock {
+@@ -148,12 +148,21 @@ public class PistonBaseBlock extends DirectionalBlock {
          }
      }
  
 +    // LoongPur start - per-world vanilla technical mechanics
-+    // Worlds listed in -Dloongpur.vanillaTechWorlds=a,b,c behave as if Paper's unsupported-settings
++    // Worlds listed in loongpur.yml behave as if Paper's unsupported-settings
 +    // allow-piston-duplication and allow-permanent-block-break-exploits were on (TNT/rail/carpet duping, bedrock
 +    // breaking), and gravity blocks dupe through end portals of custom end worlds. Everything else keeps Paper's fixes.
-+    private static final java.util.Set<String> LOONGPUR_TECH_WORLDS = java.util.Arrays.stream(System.getProperty("loongpur.vanillaTechWorlds", "").split(","))
-+        .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toUnmodifiableSet());
-+
 +    public static boolean loongpur$tech(@Nullable Level level) {
-+        return level != null && !LOONGPUR_TECH_WORLDS.isEmpty() && !level.isClientSide && LOONGPUR_TECH_WORLDS.contains(level.getWorld().getName());
++        return level != null && !level.isClientSide && top.miaomc.loongpur.LoongPurConfig.vanillaTech(level.getWorld().getName());
 +    }
 +    // LoongPur end - per-world vanilla technical mechanics
 +

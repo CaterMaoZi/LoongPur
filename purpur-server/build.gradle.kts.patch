@@ -77,7 +77,8 @@
 -            "Implementation-Title" to "Paper",
 +            "Implementation-Title" to "LoongPur", // Purpur // LoongPur
              "Implementation-Version" to implementationVersion,
-             "Implementation-Vendor" to date,
+-            "Implementation-Vendor" to date,
++            "Implementation-Vendor" to "MiaoMC / CaterMaoZi ($date)", // LoongPur
 -            "Specification-Title" to "Paper",
 +            "Specification-Title" to "Purpur", // Purpur
              "Specification-Version" to project.version,
